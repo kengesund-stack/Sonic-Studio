@@ -624,7 +624,7 @@ input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.4); }
     <div class="upload-icon-wrap">🎙️</div>
     <h3>音声ファイルをドロップ / クリックして選択</h3>
     <p>MP3 · WAV · OGG · M4A · FLAC 対応</p>
-    <input type="file" id="fileInput" accept="audio/*">
+    <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac,.mp4,.weba,.webm">
   </div>
 
   <!-- File bar -->
@@ -916,26 +916,53 @@ uploadZone.ondrop = e => { e.preventDefault(); uploadZone.classList.remove('drag
 fileInput.onchange = e => { if(e.target.files[0]) loadFile(e.target.files[0]); };
 
 async function loadFile(file) {
-  if (!file.type.startsWith('audio/')) { alert('音声ファイルを選択してください。'); return; }
+  // Accept audio/* or common audio extensions even if MIME type is missing/wrong
+  const audioExts = /\.(mp3|wav|ogg|m4a|flac|aac|mp4|weba|webm|opus|aiff|aif)$/i;
+  const isAudio = file.type.startsWith('audio/')
+    || file.type === 'video/mp4'
+    || file.type === 'video/webm'
+    || audioExts.test(file.name)
+    || file.type === '';
+  if (!isAudio) { alert('音声ファイルを選択してください。\n対応: MP3, WAV, OGG, M4A, FLAC, AAC など'); return; }
+
   const url = URL.createObjectURL(file);
+  const ext = file.name.split('.').pop().toUpperCase() || (file.type.split('/')[1] || '?').toUpperCase();
 
   g('fbName').textContent = file.name;
-  const dur_s = '不明';
-  g('fbMeta').textContent = `${(file.size/1024/1024).toFixed(2)} MB · ${file.type.split('/')[1].toUpperCase()}`;
+  g('fbMeta').textContent = `${(file.size/1024/1024).toFixed(2)} MB · ${ext} · 読み込み中...`;
   g('fileBar').classList.add('show');
 
   g('origAudio').src = url;
   g('origSection').classList.add('show');
 
-  actx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
-  const ab = await file.arrayBuffer();
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+
+  // Try arrayBuffer first, fall back to FileReader for older Safari/iOS
+  let ab;
+  try {
+    ab = await file.arrayBuffer();
+  } catch(e) {
+    ab = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result);
+      fr.onerror = rej;
+      fr.readAsArrayBuffer(file);
+    });
+  }
+
   try {
     origBuf = await actx.decodeAudioData(ab);
   } catch(e) {
-    alert('デコードに失敗しました。別のフォーマットをお試しください。'); return;
+    // Some iOS versions need resume first
+    try {
+      await actx.resume();
+      origBuf = await actx.decodeAudioData(ab);
+    } catch(e2) {
+      alert('デコードに失敗しました。\n別のブラウザ（Chrome など）でお試しください。\nエラー: ' + (e2.message || e2)); return;
+    }
   }
 
-  g('fbMeta').textContent = `${(file.size/1024/1024).toFixed(2)} MB · ${origBuf.duration.toFixed(1)}秒 · ${origBuf.sampleRate}Hz · ${origBuf.numberOfChannels}ch`;
+  g('fbMeta').textContent = `${(file.size/1024/1024).toFixed(2)} MB · ${ext} · ${origBuf.duration.toFixed(1)}秒 · ${origBuf.sampleRate}Hz · ${origBuf.numberOfChannels}ch`;
   drawWaveform(origBuf, 'origCanvas', '#e8a030');
   g('rack').style.display = 'block';
   g('resultSection').classList.remove('show');
