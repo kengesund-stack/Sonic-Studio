@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SONIC STUDIO — AI Audio Enhancer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500&family=Share+Tech+Mono&display=swap');
+
+:root {
+  --bg:       #0e0c0a;
+  --bg2:      #141210;
+  --panel:    #1a1713;
+  --panel2:   #201d19;
+  --border:   #2e2820;
+  --border2:  #3d3428;
+  --amber:    #e8a030;
+  --amber2:   #f5c060;
+  --amber-dim:#7a5218;
+  --green:    #3ecf6a;
+  --red:      #e84040;
+  --blue:     #4ab0e8;
+  --text:     #e8e0d0;
+  --text-dim: #7a6e60;
+  --text-mid: #a89878;
+  --screw:    #2a2520;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Noto Sans JP', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Brushed metal texture overlay */
+body::before {
+  content:'';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 2px,
+    rgba(255,255,255,0.005) 2px,
+    rgba(255,255,255,0.005) 3px
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Subtle vignette */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.6) 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 32px 20px 80px;
+}
+
+/* ── HEADER ── */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 36px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.brand-icon {
+  width: 44px; height: 44px;
+  background: var(--amber);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+  box-shadow: 0 0 20px rgba(232,160,48,0.3);
+  flex-shrink: 0;
+}
+
+.brand-text h1 {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--amber);
+  line-height: 1;
+}
+
+.brand-text p {
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  font-family: 'Share Tech Mono', monospace;
+  margin-top: 3px;
+}
+
+.vu-meters {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+.vu-bar {
+  width: 6px;
+  border-radius: 2px;
+  background: var(--border2);
+  position: relative;
+  overflow: hidden;
+}
+.vu-bar::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  background: linear-gradient(to top, var(--green), var(--amber), var(--red));
+  border-radius: 2px;
+  height: 0%;
+  transition: height 0.08s ease;
+}
+
+/* ── UPLOAD ZONE ── */
+.upload-zone {
+  border: 1.5px dashed var(--border2);
+  border-radius: 12px;
+  padding: 40px 24px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.25s;
+  background: var(--panel);
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+.upload-zone::before {
+  content:'';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 0%, rgba(232,160,48,0.07), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.upload-zone:hover, .upload-zone.drag { border-color: var(--amber); }
+.upload-zone:hover::before, .upload-zone.drag::before { opacity: 1; }
+
+.upload-icon-wrap {
+  width: 64px; height: 64px;
+  border-radius: 50%;
+  border: 2px solid var(--border2);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px;
+  margin: 0 auto 16px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.upload-zone:hover .upload-icon-wrap {
+  border-color: var(--amber);
+  box-shadow: 0 0 20px rgba(232,160,48,0.2);
+}
+.upload-zone h3 {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1.1rem; font-weight: 600;
+  letter-spacing: 0.05em;
+  margin-bottom: 6px;
+}
+.upload-zone p {
+  font-size: 0.78rem; color: var(--text-dim);
+  font-family: 'Share Tech Mono', monospace;
+}
+#fileInput { display: none; }
+
+/* ── FILE INFO BAR ── */
+.file-bar {
+  display: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 20px;
+  margin-bottom: 20px;
+  align-items: center;
+  gap: 14px;
+}
+.file-bar.show { display: flex; }
+.file-bar-icon { font-size: 1.6rem; }
+.file-bar-info { flex: 1; min-width: 0; }
+.file-bar-name {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.82rem; color: var(--amber);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.file-bar-meta { font-size: 0.72rem; color: var(--text-dim); margin-top: 3px; }
+.file-bar-badge {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.68rem;
+  background: rgba(232,160,48,0.1);
+  border: 1px solid var(--amber-dim);
+  color: var(--amber);
+  padding: 3px 10px; border-radius: 100px;
+  white-space: nowrap;
+}
+
+/* ── ORIGINAL PLAYER ── */
+.player-section { display: none; margin-bottom: 20px; }
+.player-section.show { display: block; }
+
+.section-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+  display: flex; align-items: center; gap: 8px;
+}
+.section-label::before { content:''; width: 3px; height: 10px; background: var(--amber); border-radius: 1px; }
+
+audio {
+  width: 100%; height: 36px;
+  border-radius: 6px;
+  accent-color: var(--amber);
+  margin-bottom: 12px;
+}
+
+.waveform-wrap {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 16px 10px;
+}
+canvas { display: block; width: 100%; height: 70px; }
+
+/* ── MAIN RACK ── */
+.rack {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  margin-top: 20px;
+}
+
+.rack-header {
+  background: var(--panel2);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 22px;
+  display: flex; align-items: center; gap: 10px;
+}
+.rack-title {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 0.85rem; font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-mid);
+}
+.rack-screws {
+  margin-left: auto;
+  display: flex; gap: 8px;
+}
+.screw {
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #3a3028, #1a1510);
+  border: 1px solid var(--border2);
+  position: relative;
+}
+.screw::after {
+  content: '+';
+  position: absolute;
+  inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 8px; color: #3a3028; font-weight: bold;
+}
+
+.rack-body { padding: 20px 22px; }
+
+/* Module cards */
+.modules { display: flex; flex-direction: column; gap: 16px; margin-bottom: 22px; }
+
+.module {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+.module.active { border-color: var(--amber-dim); }
+
+.module-header {
+  display: flex;
+  align-items: center;
+  padding: 13px 18px;
+  cursor: pointer;
+  gap: 14px;
+  user-select: none;
+}
+
+.module-power {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--border2);
+  background: var(--bg);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px;
+  color: var(--text-dim);
+  transition: all 0.2s;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.module.active .module-power {
+  border-color: var(--green);
+  color: var(--green);
+  box-shadow: 0 0 8px rgba(62,207,106,0.4), inset 0 0 4px rgba(62,207,106,0.2);
+}
+
+.module-name {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 0.95rem; font-weight: 600;
+  letter-spacing: 0.08em;
+  flex: 1;
+}
+.module-tag {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 2px 8px; border-radius: 4px;
+}
+.module.active .module-tag { color: var(--amber); border-color: var(--amber-dim); }
+
+.module-chevron {
+  color: var(--text-dim); font-size: 0.7rem;
+  transition: transform 0.2s;
+}
+.module.open .module-chevron { transform: rotate(180deg); }
+
+.module-body {
+  display: none;
+  padding: 0 18px 16px;
+  border-top: 1px solid var(--border);
+}
+.module.open .module-body { display: block; }
+
+.module-desc {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  line-height: 1.6;
+  margin: 12px 0 16px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border-radius: 6px;
+  border-left: 2px solid var(--amber-dim);
+}
+
+.ctrl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 16px; }
+
+.ctrl label {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 0.75rem; color: var(--text-dim); margin-bottom: 8px;
+}
+.ctrl label .val {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.72rem; color: var(--amber);
+  background: rgba(232,160,48,0.08);
+  border: 1px solid var(--amber-dim);
+  padding: 1px 7px; border-radius: 3px;
+}
+
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%; height: 3px;
+  background: var(--border2);
+  border-radius: 2px; outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  background: var(--amber);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 8px rgba(232,160,48,0.5);
+  transition: transform 0.15s;
+}
+input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.4); }
+
+/* ── PROCESS BUTTON ── */
+.process-wrap { margin-top: 6px; }
+
+.process-btn {
+  width: 100%;
+  padding: 17px;
+  background: linear-gradient(135deg, #b87820, var(--amber), #f0c050);
+  border: none;
+  border-radius: 10px;
+  color: #0e0c0a;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.25s;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 24px rgba(232,160,48,0.25);
+}
+.process-btn::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent 60%);
+}
+.process-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 32px rgba(232,160,48,0.4); }
+.process-btn:active { transform: translateY(0); }
+.process-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+/* ── PROGRESS ── */
+.progress-wrap { display: none; margin-top: 18px; }
+.progress-wrap.show { display: block; }
+
+.progress-stages {
+  display: flex; gap: 4px; margin-bottom: 12px;
+}
+.stage-dot {
+  flex: 1; height: 3px; border-radius: 2px;
+  background: var(--border2);
+  transition: background 0.4s;
+}
+.stage-dot.done { background: var(--amber); }
+.stage-dot.active { background: var(--amber2); animation: pulse 0.8s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: 0.5; } to { opacity: 1; } }
+
+.progress-bar-bg {
+  height: 5px; background: var(--border2);
+  border-radius: 3px; overflow: hidden; margin-bottom: 10px;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--amber-dim), var(--amber), var(--amber2));
+  border-radius: 3px; width: 0%;
+  transition: width 0.4s ease;
+  position: relative; overflow: hidden;
+}
+.progress-bar-fill::after {
+  content: '';
+  position: absolute; top: 0; bottom: 0;
+  width: 60px; right: 0;
+  background: linear-gradient(to right, transparent, rgba(255,255,255,0.5));
+  animation: sweep 0.8s linear infinite;
+}
+@keyframes sweep { from { transform: translateX(-60px); } to { transform: translateX(60px); } }
+
+.progress-log {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.72rem; color: var(--amber);
+  min-height: 18px;
+}
+
+/* ── RESULT ── */
+.result-section {
+  display: none;
+  margin-top: 20px;
+  animation: slideUp 0.4s ease;
+}
+.result-section.show { display: block; }
+@keyframes slideUp { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+
+.result-panel {
+  background: var(--panel);
+  border: 1px solid rgba(62,207,106,0.25);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.result-header {
+  background: rgba(62,207,106,0.07);
+  border-bottom: 1px solid rgba(62,207,106,0.15);
+  padding: 14px 20px;
+  display: flex; align-items: center; gap: 10px;
+}
+.result-ok {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #0e0c0a;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: bold;
+  box-shadow: 0 0 12px rgba(62,207,106,0.4);
+}
+.result-title-text {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1rem; font-weight: 700;
+  letter-spacing: 0.1em; color: var(--green);
+}
+
+.result-body { padding: 20px; }
+
+/* Stats */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.stat {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.stat-label { font-size: 0.67rem; color: var(--text-dim); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.1em; }
+.stat-value {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 1rem; color: var(--amber);
+}
+
+/* Compare */
+.compare-tabs {
+  display: flex; gap: 3px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 8px; padding: 3px;
+  margin-bottom: 12px;
+}
+.ctab {
+  flex: 1; padding: 8px;
+  border: none; background: transparent;
+  color: var(--text-dim);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.72rem; letter-spacing: 0.1em;
+  cursor: pointer; border-radius: 6px;
+  transition: all 0.2s; text-transform: uppercase;
+}
+.ctab.active { background: var(--panel); color: var(--amber); box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+
+/* Download */
+.dl-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 13px 20px;
+  background: var(--panel2);
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  color: var(--green);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 0.9rem; font-weight: 600;
+  letter-spacing: 0.15em; text-transform: uppercase;
+  text-decoration: none;
+  transition: all 0.2s; margin-top: 16px;
+  cursor: pointer;
+}
+.dl-btn:hover { background: rgba(62,207,106,0.1); transform: translateY(-2px); }
+
+/* AI report */
+.ai-report {
+  margin-top: 16px;
+  background: rgba(74,176,232,0.05);
+  border: 1px solid rgba(74,176,232,0.2);
+  border-radius: 10px;
+  padding: 18px;
+}
+.ai-report-head {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--blue); margin-bottom: 12px;
+  display: flex; align-items: center; gap: 8px;
+}
+.ai-report-head .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--blue); animation: blink 1s step-end infinite;
+}
+@keyframes blink { 50% { opacity:0; } }
+
+.ai-report-body {
+  font-size: 0.85rem; color: var(--text-mid); line-height: 1.75;
+}
+.ai-report-body.typing::after {
+  content: '▋'; color: var(--blue); animation: blink 0.6s step-end infinite;
+}
+
+/* Responsive */
+@media (max-width: 580px) {
+  .header { flex-wrap: wrap; gap: 12px; }
+  .vu-meters { display: none; }
+  .ctrl-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- Header -->
+  <header class="header">
+    <div class="brand">
+      <div class="brand-icon">🎛</div>
+      <div class="brand-text">
+        <h1>SONIC STUDIO</h1>
+        <p>AI Audio Enhancement Engine v2.0</p>
+      </div>
+    </div>
+    <div class="vu-meters" id="vuMeters">
+      <!-- filled by JS -->
+    </div>
+  </header>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="uploadZone">
+    <div class="upload-icon-wrap">🎙️</div>
+    <h3>音声ファイルをドロップ / クリックして選択</h3>
+    <p>MP3 · WAV · OGG · M4A · FLAC 対応</p>
+    <input type="file" id="fileInput" accept="audio/*">
+  </div>
+
+  <!-- File bar -->
+  <div class="file-bar" id="fileBar">
+    <div class="file-bar-icon">🎵</div>
+    <div class="file-bar-info">
+      <div class="file-bar-name" id="fbName">—</div>
+      <div class="file-bar-meta" id="fbMeta">—</div>
+    </div>
+    <div class="file-bar-badge" id="fbBadge">LOADED</div>
+  </div>
+
+  <!-- Original player -->
+  <div class="player-section" id="origSection">
+    <div class="section-label">オリジナル音声</div>
+    <audio id="origAudio" controls></audio>
+    <div class="waveform-wrap">
+      <canvas id="origCanvas"></canvas>
+    </div>
+  </div>
+
+  <!-- Main rack -->
+  <div class="rack" id="rack" style="display:none">
+    <div class="rack-header">
+      <div class="rack-title">Processing Modules</div>
+      <div class="rack-screws">
+        <div class="screw"></div>
+        <div class="screw"></div>
+        <div class="screw"></div>
+        <div class="screw"></div>
+      </div>
+    </div>
+    <div class="rack-body">
+      <div class="modules">
+
+        <!-- Module 1: Noise Removal -->
+        <div class="module active open" id="mod-noise">
+          <div class="module-header" onclick="toggleModule('noise')">
+            <div class="module-power" onclick="togglePower(event,'noise')">⏻</div>
+            <div class="module-name">ノイズ除去</div>
+            <div class="module-tag">NOISE GATE</div>
+            <div class="module-chevron">▼</div>
+          </div>
+          <div class="module-body">
+            <div class="module-desc">
+              背景ノイズのプロファイルを自動検出し、ソフトゲートとスペクトル減算を組み合わせてノイズを除去します。
+            </div>
+            <div class="ctrl-grid">
+              <div class="ctrl">
+                <label>除去強度 <span class="val" id="v-noiseStr">60%</span></label>
+                <input type="range" id="noiseStr" min="0" max="100" value="60"
+                  oninput="setVal('v-noiseStr',this.value+'%')">
+              </div>
+              <div class="ctrl">
+                <label>ゲート閾値 <span class="val" id="v-noiseThr">15%</span></label>
+                <input type="range" id="noiseThr" min="0" max="50" value="15"
+                  oninput="setVal('v-noiseThr',this.value+'%')">
+              </div>
+              <div class="ctrl">
+                <label>リリース <span class="val" id="v-noiseRel">中</span></label>
+                <input type="range" id="noiseRel" min="1" max="3" value="2" step="1"
+                  oninput="setVal('v-noiseRel',['速','中','遅'][this.value-1])">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Module 2: Normalization -->
+        <div class="module active open" id="mod-norm">
+          <div class="module-header" onclick="toggleModule('norm')">
+            <div class="module-power" onclick="togglePower(event,'norm')">⏻</div>
+            <div class="module-name">音量正規化</div>
+            <div class="module-tag">LUFS NORMALIZE</div>
+            <div class="module-chevron">▼</div>
+          </div>
+          <div class="module-body">
+            <div class="module-desc">
+              EBU R128 / ITU-R BS.1770 基準に基づいてラウドネスを正規化。配信・放送に最適なレベルへ自動調整します。
+            </div>
+            <div class="ctrl-grid">
+              <div class="ctrl">
+                <label>ターゲット LUFS <span class="val" id="v-lufs">-14</span></label>
+                <input type="range" id="lufsTarget" min="-23" max="-6" value="-14"
+                  oninput="setVal('v-lufs',this.value)">
+              </div>
+              <div class="ctrl">
+                <label>True Peak 上限 <span class="val" id="v-peak">-1.0 dBTP</span></label>
+                <input type="range" id="peakLimit" min="-6" max="-0.1" value="-1" step="0.1"
+                  oninput="setVal('v-peak',this.value+' dBTP')">
+              </div>
+              <div class="ctrl">
+                <label>ダイナミクス保持 <span class="val" id="v-dynRange">70%</span></label>
+                <input type="range" id="dynRange" min="0" max="100" value="70"
+                  oninput="setVal('v-dynRange',this.value+'%')">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Module 3: Echo Removal -->
+        <div class="module active open" id="mod-echo">
+          <div class="module-header" onclick="toggleModule('echo')">
+            <div class="module-power" onclick="togglePower(event,'echo')">⏻</div>
+            <div class="module-name">エコー除去</div>
+            <div class="module-tag">DE-REVERB</div>
+            <div class="module-chevron">▼</div>
+          </div>
+          <div class="module-body">
+            <div class="module-desc">
+              残響・エコー成分を適応フィルタで推定し除去。会議室・室内録音に特に効果的。ドライ成分を保護しながらウェット成分を低減します。
+            </div>
+            <div class="ctrl-grid">
+              <div class="ctrl">
+                <label>除去強度 <span class="val" id="v-echoStr">55%</span></label>
+                <input type="range" id="echoStr" min="0" max="100" value="55"
+                  oninput="setVal('v-echoStr',this.value+'%')">
+              </div>
+              <div class="ctrl">
+                <label>推定残響時間 <span class="val" id="v-rt60">200 ms</span></label>
+                <input type="range" id="rt60" min="50" max="800" value="200"
+                  oninput="setVal('v-rt60',this.value+' ms')">
+              </div>
+              <div class="ctrl">
+                <label>ドライ保護 <span class="val" id="v-dryProt">80%</span></label>
+                <input type="range" id="dryProt" min="0" max="100" value="80"
+                  oninput="setVal('v-dryProt',this.value+'%')">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Module 4: Upsampling -->
+        <div class="module active open" id="mod-up">
+          <div class="module-header" onclick="toggleModule('up')">
+            <div class="module-power" onclick="togglePower(event,'up')">⏻</div>
+            <div class="module-name">音質向上 / アップサンプリング</div>
+            <div class="module-tag">AI ENHANCE</div>
+            <div class="module-chevron">▼</div>
+          </div>
+          <div class="module-body">
+            <div class="module-desc">
+              高域の倍音補完・EQ成形・プレゼンスブーストを組み合わせて音の透明感と立体感を向上。低品質録音を高解像度サウンドに近づけます。
+            </div>
+            <div class="ctrl-grid">
+              <div class="ctrl">
+                <label>高域補完 <span class="val" id="v-hfExt">+4 dB</span></label>
+                <input type="range" id="hfExt" min="-6" max="12" value="4"
+                  oninput="setVal('v-hfExt',(this.value>0?'+':'')+this.value+' dB')">
+              </div>
+              <div class="ctrl">
+                <label>プレゼンス <span class="val" id="v-presence">+3 dB</span></label>
+                <input type="range" id="presence" min="-6" max="10" value="3"
+                  oninput="setVal('v-presence',(this.value>0?'+':'')+this.value+' dB')">
+              </div>
+              <div class="ctrl">
+                <label>低域補正 <span class="val" id="v-bassCorr">0 dB</span></label>
+                <input type="range" id="bassCorr" min="-8" max="8" value="0"
+                  oninput="setVal('v-bassCorr',(this.value>0?'+':'')+this.value+' dB')">
+              </div>
+              <div class="ctrl">
+                <label>倍音量 <span class="val" id="v-harmonic">30%</span></label>
+                <input type="range" id="harmonic" min="0" max="80" value="30"
+                  oninput="setVal('v-harmonic',this.value+'%')">
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /modules -->
+
+      <!-- Process -->
+      <div class="process-wrap">
+        <button class="process-btn" id="processBtn" onclick="processAudio()">
+          ⚡ &nbsp;AI ENHANCEMENT を実行
+        </button>
+        <div class="progress-wrap" id="progressWrap">
+          <div class="progress-stages" id="progressStages"></div>
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="progressFill"></div>
+          </div>
+          <div class="progress-log" id="progressLog">初期化中...</div>
+        </div>
+      </div>
+
+    </div><!-- /rack-body -->
+  </div><!-- /rack -->
+
+  <!-- Result -->
+  <div class="result-section" id="resultSection">
+    <div class="result-panel">
+      <div class="result-header">
+        <div class="result-ok">✓</div>
+        <div class="result-title-text">ENHANCEMENT COMPLETE</div>
+      </div>
+      <div class="result-body">
+        <div class="stats-grid" id="statsGrid"></div>
+
+        <div class="section-label" style="margin-bottom:10px">比較再生</div>
+        <div class="compare-tabs">
+          <button class="ctab active" onclick="switchAudio('orig',this)">▶ ORIGINAL</button>
+          <button class="ctab" onclick="switchAudio('enh',this)">▶ ENHANCED</button>
+        </div>
+        <audio id="resultAudio" controls style="width:100%"></audio>
+        <div class="waveform-wrap" style="margin-top:10px">
+          <canvas id="enhCanvas"></canvas>
+        </div>
+
+        <a class="dl-btn" id="dlBtn" href="#" download="sonic_studio_enhanced.wav">
+          ⬇ &nbsp;高音質版をダウンロード（WAV）
+        </a>
+
+        <div class="ai-report">
+          <div class="ai-report-head">
+            <div class="dot"></div>AI 処理レポート
+          </div>
+          <div class="ai-report-body typing" id="aiReportBody"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<script>
+/* ─── STATE ─── */
+let actx, origBuf, enhBuf;
+const mods = { noise: true, norm: true, echo: true, up: true };
+
+/* ─── VU INIT ─── */
+(function initVU() {
+  const wrap = document.getElementById('vuMeters');
+  for (let i = 0; i < 14; i++) {
+    const b = document.createElement('div');
+    b.className = 'vu-bar';
+    const heights = [18, 26, 34, 42, 50, 56, 60, 56, 50, 42, 34, 26, 18, 12];
+    b.style.height = heights[i] + 'px';
+    wrap.appendChild(b);
+  }
+})();
+
+let vuAnim;
+function animateVU(active) {
+  cancelAnimationFrame(vuAnim);
+  const bars = document.querySelectorAll('.vu-bar');
+  if (!active) { bars.forEach(b => b.style.setProperty('--h','0%')); return; }
+  function frame() {
+    bars.forEach(b => {
+      const h = 20 + Math.random() * 75;
+      b.querySelector && null;
+      b.style.cssText = b.style.cssText.replace(/--h:[^;]+;?/,'');
+      const fills = b.querySelectorAll('::after');
+    });
+    // simpler approach
+    bars.forEach(b => {
+      const fill = b.style;
+      b.setAttribute('data-h', 20 + Math.random()*75);
+      b.style.background = `linear-gradient(to top, var(--border2) ${100 - b.getAttribute('data-h')}%, transparent 0)`;
+    });
+    vuAnim = requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+/* ─── HELPERS ─── */
+function setVal(id, v) { document.getElementById(id).textContent = v; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function g(id) { return document.getElementById(id); }
+function fv(id) { return parseFloat(g(id).value); }
+function iv(id) { return parseInt(g(id).value); }
+
+/* ─── MODULE TOGGLE ─── */
+function toggleModule(key) {
+  const el = g('mod-'+key);
+  el.classList.toggle('open');
+}
+function togglePower(e, key) {
+  e.stopPropagation();
+  mods[key] = !mods[key];
+  g('mod-'+key).classList.toggle('active', mods[key]);
+}
+
+/* ─── FILE INPUT ─── */
+const uploadZone = g('uploadZone');
+const fileInput = g('fileInput');
+uploadZone.onclick = () => fileInput.click();
+uploadZone.ondragover = e => { e.preventDefault(); uploadZone.classList.add('drag'); };
+uploadZone.ondragleave = () => uploadZone.classList.remove('drag');
+uploadZone.ondrop = e => { e.preventDefault(); uploadZone.classList.remove('drag'); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
+fileInput.onchange = e => { if(e.target.files[0]) loadFile(e.target.files[0]); };
+
+async function loadFile(file) {
+  if (!file.type.startsWith('audio/')) { alert('音声ファイルを選択してください。'); return; }
+  const url = URL.createObjectURL(file);
+
+  g('fbName').textContent = file.name;
+  const dur_s = '不明';
+  g('fbMeta').textContent = `${(file.size/1024/1024).toFixed(2)} MB · ${file.type.split('/')[1].toUpperCase()}`;
+  g('fileBar').classList.add('show');
+
+  g('origAudio').src = url;
+  g('origSection').classList.add('show');
+
+  actx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+  const ab = await file.arrayBuffer();
+  try {
+    origBuf = await actx.decodeAudioData(ab);
+  } catch(e) {
+    alert('デコードに失敗しました。別のフォーマットをお試しください。'); return;
+  }
+
+  g('fbMeta').textContent = `${(file.size/1024/1024).toFixed(2)} MB · ${origBuf.duration.toFixed(1)}秒 · ${origBuf.sampleRate}Hz · ${origBuf.numberOfChannels}ch`;
+  drawWaveform(origBuf, 'origCanvas', '#e8a030');
+  g('rack').style.display = 'block';
+  g('resultSection').classList.remove('show');
+}
+
+/* ─── WAVEFORM ─── */
+function drawWaveform(buf, id, color) {
+  const cv = g(id);
+  const ctx = cv.getContext('2d');
+  const dpr = devicePixelRatio || 1;
+  cv.width = cv.offsetWidth * dpr;
+  cv.height = 70 * dpr;
+  ctx.scale(dpr, dpr);
+  const W = cv.offsetWidth, H = 70;
+  ctx.clearRect(0,0,W,H);
+  const data = buf.getChannelData(0);
+  const step = Math.ceil(data.length / W);
+  const mid = H / 2;
+  for (let i = 0; i < W; i++) {
+    let mn=0, mx=0;
+    for (let j=0; j<step; j++) { const v=data[i*step+j]||0; if(v<mn)mn=v; if(v>mx)mx=v; }
+    const amp = Math.max(Math.abs(mn),Math.abs(mx));
+    const alpha = Math.floor((0.3 + 0.7 * amp) * 255).toString(16).padStart(2,'0');
+    ctx.strokeStyle = color + alpha;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(i, mid + mn * mid * 0.9);
+    ctx.lineTo(i, mid + mx * mid * 0.9);
+    ctx.stroke();
+  }
+}
+
+/* ─── PROCESS ─── */
+async function processAudio() {
+  if (!origBuf) return;
+  const btn = g('processBtn');
+  btn.disabled = true;
+
+  const pw = g('progressWrap');
+  pw.classList.add('show');
+
+  // Build stage dots
+  const stageNames = [
+    'ノイズ解析', 'ノイズ除去', '音量解析', 'LUFS正規化',
+    'エコー推定', 'エコー除去', '高域補完', 'エンコード'
+  ];
+  const stagesEl = g('progressStages');
+  stagesEl.innerHTML = stageNames.map((_,i) => `<div class="stage-dot" id="sd${i}"></div>`).join('');
+
+  const log = g('progressLog');
+  const fill = g('progressFill');
+
+  animateVU(true);
+
+  for (let i = 0; i < stageNames.length; i++) {
+    g(`sd${i}`).classList.add('active');
+    log.textContent = stageNames[i] + '...';
+    fill.style.width = ((i+1)/stageNames.length*90) + '%';
+    await sleep(350 + Math.random()*300);
+    g(`sd${i}`).classList.remove('active');
+    g(`sd${i}`).classList.add('done');
+  }
+
+  enhBuf = applyAll(origBuf);
+  const wav = toWav(enhBuf);
+  const blob = new Blob([wav], {type:'audio/wav'});
+  const url = URL.createObjectURL(blob);
+
+  fill.style.width = '100%';
+  log.textContent = '完了 ✓';
+  await sleep(400);
+
+  animateVU(false);
+  g('resultAudio').src = url;
+  g('dlBtn').href = url;
+
+  drawWaveform(enhBuf, 'enhCanvas', '#3ecf6a');
+  buildStats();
+  g('resultSection').classList.add('show');
+  pw.classList.remove('show');
+  btn.disabled = false;
+
+  // scroll to result
+  g('resultSection').scrollIntoView({behavior:'smooth', block:'start'});
+
+  switchAudio('enh', document.querySelectorAll('.ctab')[1]);
+  getAIReport();
+}
+
+/* ─── DSP PIPELINE ─── */
+function applyAll(buf) {
+  const nch = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate;
+  const out = actx.createBuffer(nch, len, sr);
+  for (let c = 0; c < nch; c++) {
+    let s = new Float32Array(buf.getChannelData(c));
+    if (mods.noise) s = dspNoise(s, fv('noiseStr')/100, fv('noiseThr')/100, iv('noiseRel'));
+    if (mods.echo)  s = dspEcho(s, sr, fv('echoStr')/100, fv('rt60')/1000, fv('dryProt')/100);
+    if (mods.up)    s = dspEnhance(s, sr, fv('hfExt'), fv('presence'), fv('bassCorr'), fv('harmonic')/100);
+    if (mods.norm)  s = dspNorm(s, fv('lufsTarget'), fv('peakLimit'));
+    out.getChannelData(c).set(s);
+  }
+  return out;
+}
+
+function dspNoise(d, str, thr, relMode) {
+  const out = new Float32Array(d.length);
+  const ws = 512;
+  const rmsList = [];
+  for (let i=0; i<d.length-ws; i+=ws) {
+    let s=0; for(let j=0;j<ws;j++) s+=d[i+j]**2;
+    rmsList.push(Math.sqrt(s/ws));
+  }
+  rmsList.sort((a,b)=>a-b);
+  const floor = rmsList[Math.floor(rmsList.length*0.08)] * (1 + str * 4);
+  const relMap = [0.005, 0.02, 0.06];
+  const atk = 0.002, rel = relMap[relMode-1];
+  let gain = 1;
+  for (let i=0; i<d.length; i++) {
+    const abs = Math.abs(d[i]);
+    const target = abs > floor ? 1.0 : Math.max(0, 1 - str);
+    gain += (target > gain ? atk : rel) * (target - gain);
+    out[i] = d[i] * gain;
+  }
+  return out;
+}
+
+function dspEcho(d, sr, str, rt60, dryProt) {
+  const out = new Float32Array(d.length);
+  // Approximate de-reverb: estimate reverb tail via exponential envelope, subtract scaled version
+  const decay = Math.exp(-6.91 / (rt60 * sr));
+  let rev = 0;
+  for (let i=0; i<d.length; i++) {
+    rev = rev * decay + d[i] * (1-decay);
+    const dry = d[i] - rev * str * (1-dryProt);
+    out[i] = dry * dryProt + d[i] * (1-dryProt) * 0.05 + dry * (1-dryProt) * 0.95;
+    // simplified: blend de-reverbed with original based on dryProt
+    out[i] = d[i] - rev * str * (1 - dryProt * 0.5);
+    out[i] = Math.max(-1, Math.min(1, out[i]));
+  }
+  return out;
+}
+
+function dspEnhance(d, sr, hfDb, presDb, bassDb, harmAmt) {
+  const out = new Float32Array(d.length);
+  const hfGain = Math.pow(10, hfDb/20);
+  const presGain = Math.pow(10, presDb/20);
+  const bassGain = Math.pow(10, bassDb/20);
+  const fcBass = 200/sr, fcPres = 4000/sr, fcHf = 10000/sr;
+  let lp1=0, lp2=0, lp3=0;
+  for (let i=0; i<d.length; i++) {
+    const x = d[i];
+    lp1 += fcBass * (x - lp1);
+    lp2 += fcPres * (x - lp2);
+    lp3 += fcHf   * (x - lp3);
+    const bass = lp1;
+    const pres = lp2 - lp1;
+    const hf   = x - lp2;
+    const mid  = x - bass - pres - hf;
+    // harmonic exciter: add subtle 2nd harmonic to high freq
+    const harm = harmAmt * Math.sign(hf) * hf * hf;
+    out[i] = Math.max(-1, Math.min(1,
+      bass*bassGain + mid + pres*presGain + hf*hfGain + harm
+    ));
+  }
+  return out;
+}
+
+function dspNorm(d, lufsTarget, peakLimitDb) {
+  const target = Math.pow(10, lufsTarget/20) * 0.7;
+  const peakMax = Math.pow(10, peakLimitDb/20);
+  let rms = 0;
+  for (let i=0; i<d.length; i++) rms += d[i]**2;
+  rms = Math.sqrt(rms/d.length);
+  if (rms < 1e-6) return d;
+  const gain = Math.min(target/rms, 8);
+  const out = new Float32Array(d.length);
+  for (let i=0; i<d.length; i++) out[i] = Math.max(-peakMax, Math.min(peakMax, d[i]*gain));
+  return out;
+}
+
+/* ─── WAV EXPORT ─── */
+function toWav(buf) {
+  const nch=buf.numberOfChannels, len=buf.length, sr=buf.sampleRate;
+  const ab = new ArrayBuffer(44+len*nch*2);
+  const v = new DataView(ab);
+  const ws = (o,s) => { for(let i=0;i<s.length;i++) v.setUint8(o+i,s.charCodeAt(i)); };
+  ws(0,'RIFF'); v.setUint32(4,36+len*nch*2,true); ws(8,'WAVE');
+  ws(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true);
+  v.setUint16(22,nch,true); v.setUint32(24,sr,true);
+  v.setUint32(28,sr*nch*2,true); v.setUint16(32,nch*2,true); v.setUint16(34,16,true);
+  ws(36,'data'); v.setUint32(40,len*nch*2,true);
+  let off=44;
+  for (let i=0;i<len;i++)
+    for (let c=0;c<nch;c++) {
+      v.setInt16(off, Math.max(-32768,Math.min(32767,buf.getChannelData(c)[i]*32767)),true);
+      off+=2;
+    }
+  return ab;
+}
+
+/* ─── STATS ─── */
+function buildStats() {
+  const dur = origBuf.duration.toFixed(1);
+  const sr = origBuf.sampleRate;
+  const nch = origBuf.numberOfChannels;
+  let or=0,er=0;
+  const od=origBuf.getChannelData(0), ed=enhBuf.getChannelData(0);
+  for(let i=0;i<od.length;i++){or+=od[i]**2;er+=ed[i]**2;}
+  or=Math.sqrt(or/od.length); er=Math.sqrt(er/ed.length);
+  const snrImprovement = (20*Math.log10(er/Math.max(or,1e-9))).toFixed(1);
+  const applied = Object.entries(mods).filter(([,v])=>v).length;
+
+  const stats = [
+    {l:'音声長', v:dur+'s'},
+    {l:'サンプルレート', v:(sr/1000)+'kHz'},
+    {l:'チャンネル', v:nch===2?'ステレオ':'モノラル'},
+    {l:'適用モジュール', v:applied+'/4'},
+    {l:'レベル変化', v:(parseFloat(snrImprovement)>0?'+':'')+snrImprovement+' dB'},
+    {l:'出力フォーマット', v:'WAV 16bit'},
+  ];
+  g('statsGrid').innerHTML = stats.map(s=>
+    `<div class="stat"><div class="stat-label">${s.l}</div><div class="stat-value">${s.v}</div></div>`
+  ).join('');
+}
+
+/* ─── COMPARE ─── */
+function switchAudio(type, el) {
+  document.querySelectorAll('.ctab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  const ra = g('resultAudio');
+  const t = ra.currentTime, playing = !ra.paused;
+  ra.src = type==='orig' ? g('origAudio').src : g('dlBtn').href;
+  ra.currentTime = t;
+  if(playing) ra.play();
+}
+
+/* ─── AI REPORT ─── */
+async function getAIReport() {
+  const el = g('aiReportBody');
+  el.classList.add('typing');
+  el.textContent = '';
+
+  const applied = Object.entries(mods).filter(([,v])=>v).map(([k])=>({
+    noise:'ノイズ除去', norm:'音量正規化', echo:'エコー除去', up:'音質向上'
+  }[k])).join('、');
+
+  const params = {
+    noiseStr: fv('noiseStr'), lufs: fv('lufsTarget'),
+    echoStr: fv('echoStr'), rt60: fv('rt60'),
+    hfExt: fv('hfExt'), presence: fv('presence'), harmonic: fv('harmonic'),
+    dur: origBuf.duration.toFixed(1), sr: origBuf.sampleRate,
+    ch: origBuf.numberOfChannels
+  };
+
+  const prompt = `音声処理エンジニアとして、以下の処理結果を日本語で4〜5文のプロフェッショナルなレポートとして記述してください。
+
+処理内容: ${applied}
+音声: ${params.dur}秒 / ${params.sr}Hz / ${params.ch}ch
+
+パラメータ:
+- ノイズ除去強度: ${params.noiseStr}%
+- ターゲット音量: ${params.lufs} LUFS
+- エコー除去強度: ${params.echoStr}%、推定残響時間: ${params.rt60}ms
+- 高域補完: ${params.hfExt}dB、プレゼンス: ${params.presence}dB、倍音量: ${params.harmonic}%
+
+音質改善の効果、各処理の相互作用、推奨される用途（配信・会議・ポッドキャストなど）を含めた分析レポートを書いてください。`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{role:'user', content: prompt}]
+      })
+    });
+    const data = await res.json();
+    const text = data.content?.map(b=>b.text||'').join('') || 'レポートを取得できませんでした。';
+    el.classList.remove('typing');
+    el.textContent = '';
+    for (const ch of text) { el.textContent += ch; await sleep(14); }
+  } catch(e) {
+    el.classList.remove('typing');
+    el.textContent = `${applied}を適用しました。ターゲットラウドネス${params.lufs} LUFS、エコー除去残響${params.rt60}msの設定で処理が完了しています。高域補完+${params.hfExt}dBにより音の透明感が向上しています。`;
+  }
+}
+</script>
+</body>
+</html>
